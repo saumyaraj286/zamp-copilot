@@ -16,6 +16,94 @@ _ONLY_AMOUNT_RE = re.compile(
 )
 _DATE_RE = re.compile(r"\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b")
 
+_ITEM_RE = re.compile(
+    r"(?:^|\s)(\d{1,3})\s+"          # row number
+    r"(.+?)\s+"                      # description
+    r"(\d{4,8}|-)\s+"                # HSN (or '-')
+    r"(\d+(?:\.\d+)?)\s+"            # qty
+    r"([A-Za-z]+)\s*@\s*"            # unit
+    r"([\d,]+(?:\.\d+)?)\s+"         # unit_rate
+    r"([\d,]+(?:\.\d+)?)\s+"         # gross
+    r"(\d+(?:\.\d+)?)\s*%\s+"        # gst_rate
+    r"([\d,]+(?:\.\d+)?)\s+"         # taxable
+    r"([\d,]+(?:\.\d+)?)(?=\s|$)"    # tax
+)
+
+_WORDS_SMALL = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+    "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60,
+    "seventy": 70, "eighty": 80, "ninety": 90,
+}
+_WORDS_SCALES = {
+    "thousand": 1000, "lakh": 100000, "lakhs": 100000, "lac": 100000, "lacs": 100000,
+    "crore": 10000000, "crores": 10000000, "million": 1000000, "billion": 1000000000,
+}
+
+
+def _words_chunk_to_int(phrase):
+    total = 0
+    current = 0
+    matched = False
+    for tok in re.findall(r"[a-z]+", phrase.lower()):
+        if tok in _WORDS_SMALL:
+            current += _WORDS_SMALL[tok]
+            matched = True
+        elif tok == "hundred":
+            current = (current or 1) * 100
+            matched = True
+        elif tok in _WORDS_SCALES:
+            total += (current or 1) * _WORDS_SCALES[tok]
+            current = 0
+            matched = True
+    return total + current if matched else None
+
+
+def _parse_amount_in_words(text):
+    """Extract (raw_phrase, numeric_value) from an 'Amount in words:' line."""
+    m = re.search(r"amount\s+in\s+words\s*[:\-]\s*(.+)", text, re.I)
+    if not m:
+        return None, None
+    phrase = m.group(1).strip()
+    cleaned = re.split(r"\b(?:only|authorised|authorized|sample\s+data)\b", phrase, flags=re.I)[0]
+    parts = re.split(r"\bpaise?\b|\bpaisa\b", cleaned, maxsplit=1, flags=re.I)
+    rupees = _words_chunk_to_int(parts[0])
+    if rupees is None:
+        return phrase, None
+    paise = 0
+    if len(parts) > 1:
+        p = _words_chunk_to_int(parts[1])
+        if p is not None:
+            paise = p
+    return phrase, round(rupees + paise / 100.0, 2)
+
+
+def _extract_line_items(text):
+    """Parse structured invoice line items between the table header and 'Gross total'."""
+    start = re.search(r"CGST\s*\+\s*SGST|\bTaxable\b\s+\b(?:CGST|IGST|GST)\b", text, re.I)
+    end = re.search(r"\bGross\s*total\b", text, re.I)
+    if start and end and end.start() > start.end():
+        block = text[start.end():end.start()]
+    else:
+        block = text
+    flat = re.sub(r"\s+", " ", block).strip()
+    items = []
+    for m in _ITEM_RE.finditer(flat):
+        items.append({
+            "line_no": int(m.group(1)),
+            "description": m.group(2).strip(),
+            "hsn": m.group(3),
+            "qty": float(m.group(4)),
+            "unit": m.group(5),
+            "unit_rate": float(m.group(6).replace(",", "")),
+            "gross": float(m.group(7).replace(",", "")),
+            "gst_rate": float(m.group(8)),
+            "taxable": float(m.group(9).replace(",", "")),
+            "tax": float(m.group(10).replace(",", "")),
+        })
+    return items
+
 
 def _extract_with_pymupdf(data):
     try:
@@ -209,6 +297,9 @@ def extract_invoice(file_bytes, filename):
         gross_total=None,
         discount=None,
         round_off=None,
+        amount_in_words=None,
+        amount_in_words_value=None,
+        line_items=[],
         confidence_pct=0,
         extraction_status="ERROR",
         extraction_method=None,
@@ -291,6 +382,9 @@ def extract_invoice(file_bytes, filename):
             r"before\s*tax|total\s*(?:qty|quantity|items)",
         )
 
+        amount_in_words, amount_in_words_value = _parse_amount_in_words(text)
+        line_items = _extract_line_items(text)
+
         result.update(
             taxes,
             vendor_name=_vendor(text),
@@ -309,6 +403,9 @@ def extract_invoice(file_bytes, filename):
             else _amount(text, r"(?:total\s*tax|tax\s*amount|gst\s*amount)"),
             round_off=round_off,
             total=total,
+            amount_in_words=amount_in_words,
+            amount_in_words_value=amount_in_words_value,
+            line_items=line_items,
             raw_snippet=text[:4000],
         )
         found = sum(result[k] is not None for k in KEY_FIELDS)

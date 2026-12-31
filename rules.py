@@ -1,5 +1,7 @@
 """Validation rules. Buyer is Demo Office Pvt Ltd in Karnataka (GST state code 29)."""
+import csv
 import re
+from pathlib import Path
 
 BUYER_STATE_CODE = "29"
 TOLERANCE = 1.0  # rupees, for rounding
@@ -11,6 +13,36 @@ def _normalize_invoice_no(value):
         return ""
     parts = re.findall(r"[A-Z]+|\d+", str(value).upper())
     return "".join(str(int(p)) if p.isdigit() else p for p in parts)
+
+
+def _normalize_item(name):
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", (name or "").lower())).strip()
+
+
+def _load_po_lines():
+    candidates = [
+        Path(__file__).with_name("data") / "purchase_orders.csv",
+        Path(r"D:\Downloads\invoice-test-set\invoice-test-set\data\purchase_orders.csv"),
+    ]
+    po_lines = {}
+    for path in candidates:
+        if path.exists():
+            with path.open(encoding="utf-8", newline="") as f:
+                for row in csv.DictReader(f):
+                    po = row["po_number"].strip().upper()
+                    key = _normalize_item(row["item"])
+                    po_lines.setdefault(po, {})[key] = {
+                        "item": row["item"].strip(),
+                        "quantity": float(row["quantity"]),
+                        "unit_rate": float(row["unit_rate"]),
+                        "discount_pct": float(row["discount_pct"]),
+                        "gst_rate": float(row["gst_rate"]),
+                    }
+            break
+    return po_lines
+
+
+PO_LINES = _load_po_lines()
 
 # The single reference table: approved vendors, their POs and prior billing.
 REFERENCE = [
@@ -135,6 +167,70 @@ def evaluate_invoice(invoice, history=None):
 
     confidence = invoice.get("confidence_pct", 0)
     check("Extraction confidence", confidence >= 80, f"{confidence}% (minimum 80%)")
+
+    # Line-item rate, cumulative quantity, and GST rate check against purchase_orders.csv
+    line_items = invoice.get("line_items") or []
+    po_expected = PO_LINES.get((po or "").upper()) if record else None
+    if not po_expected or not line_items:
+        check("Line items (rate/qty/GST)", False,
+              "Cannot verify line items without a matching PO and extracted lines")
+    else:
+        prior_qty = {}
+        for h in approved:
+            if h.get("po_number") == po:
+                for prev in (h.get("line_items") or []):
+                    pkey = _normalize_item(prev.get("description"))
+                    prior_qty[pkey] = prior_qty.get(pkey, 0.0) + float(prev.get("qty") or 0.0)
+
+        item_issues = []
+        for li in line_items:
+            desc = li.get("description", "")
+            key = _normalize_item(desc)
+            exp = po_expected.get(key)
+            if exp is None:
+                item_issues.append(f"Unmatched/bundled item: {desc}")
+                continue
+            rate = float(li.get("unit_rate") or 0.0)
+            qty = float(li.get("qty") or 0.0)
+            gst_rate = float(li.get("gst_rate") or 0.0)
+            cum_qty = prior_qty.get(key, 0.0) + qty
+
+            if abs(rate - exp["unit_rate"]) > 0.01:
+                qty_note = (
+                    f", qty {qty:g} vs PO {exp['quantity']:g}"
+                    if abs(qty - exp["quantity"]) > 0.01
+                    else ""
+                )
+                item_issues.append(
+                    f"{exp['item']}: rate ₹{rate:,.2f} vs PO ₹{exp['unit_rate']:,.2f}{qty_note}"
+                )
+            elif cum_qty > exp["quantity"] + 0.01:
+                item_issues.append(
+                    f"{exp['item']}: qty {cum_qty:g} vs PO {exp['quantity']:g}"
+                )
+            if abs(gst_rate - exp["gst_rate"]) > 0.01:
+                item_issues.append(
+                    f"{exp['item']}: GST {gst_rate:g}% vs PO {exp['gst_rate']:g}%"
+                )
+        check(
+            "Line items (rate/qty/GST)",
+            not item_issues,
+            "; ".join(item_issues) if item_issues else f"{len(line_items)} line(s) match {po}",
+        )
+
+    # Amount in words vs numeric total
+    words_val = invoice.get("amount_in_words_value")
+    if total is None or words_val is None:
+        check("Amount in words", False, "Amount in words or numeric total could not be read")
+    else:
+        diff_words = round(total - words_val, 2)
+        check(
+            "Amount in words",
+            abs(diff_words) <= TOLERANCE,
+            f"Matches ₹{total:,.2f}"
+            if abs(diff_words) <= TOLERANCE
+            else f"Words state ₹{words_val:,.2f} vs numeric total ₹{total:,.2f}",
+        )
 
     if "ESCALATE_REJECT" in severities:
         verdict = "ESCALATE_REJECT"

@@ -1,0 +1,94 @@
+po_number,vendor_id,item,hsn,quantity,unit,unit_rate,discount_pct,gst_rate
+PO-3001,V001,Exercise Notebook 200 pg,4820,100,pcs,60,10,0
+PO-3001,V001,Pencil (box of 10),9609,40,box,50,10,0
+PO-3001,V001,Eraser (pack of 20),4016,20,pack,80,10,0
+PO-3001,V001,Toilet Soap Bar,3401,120,pcs,35,10,5
+PO-3001,V001,Biscuits Family Pack,1905,80,pack,90,10,5
+PO-3001,V001,Instant Coffee 200g,2101,15,jar,420,10,5
+PO-3001,V001,Ball Pen (box of 50),9608,20,box,300,10,18
+PO-3001,V001,Box File,4820,60,pcs,110,10,18
+PO-3001,V001,USB Keyboard,8471,25,pcs,650,10,18
+PO-3001,V001,USB Mouse,8471,25,pcs,400,10,18
+PO-3001,V001,Extension Board 4-way,8536,30,pcs,450,10,18
+PO-3001,V001,Copper Wire 90m Coil,8544,8,coil,1800,10,18
+PO-3001,V001,Aerated Soft Drink 750ml,2202,48,btl,40,10,40
+PO-3002,V003,USB Mouse,8471,40,pcs,500,10,18
+PO-3002,V003,Wired Keyboard,8471,40,pcs,850,10,18
+PO-3002,V003,HDMI Cable 2m,8544,60,pcs,250,10,18
+PO-3002,V003,USB-C Hub,8471,25,pcs,1800,10,18
+PO-3002,V003,Laptop Stand,8473,40,pcs,1200,10,18
+PO-3002,V003,Webcam 1080p,8525,20,pcs,2200,10,18
+PO-3002,V003,Headset with Mic,8518,30,pcs,1500,10,18
+PO-3002,V003,Extension Board,8536,30,pcs,450,10,18
+PO-3002,V003,LAN Cable 5m,8544,50,pcs,300,10,18
+PO-3002,V003,Laser Printer,8443,4,pcs,14000,10,18
+PO-3002,V003,Network Switch 8-port,8517,10,pcs,2500,10,18
+PO-3003,V002,Office Chair,9401,100,pcs,2000,10,18
+PO-3003,V002,Study Table,9403,40,pcs,4500,10,18
+PO-3003,V002,Filing Cabinet,9403,10,pcs,7000,10,18
+PO-3003,V002,Bookshelf,9403,15,pcs,3500,10,18
+PO-3003,V002,Visitor Chair,9401,30,pcs,1600,10,18
+PO-3003,V002,Steel Locker,9403,10,pcs,8000,10,18
+PO-3003,V002,Footrest,9403,50,pcs,400,10,18
+PO-3003,V002,Meeting Table,9403,5,pcs,12000,10,18
+PO-3003,V002,Side Cabinet,9403,20,pcs,3200,10,18
+PO-3003,V002,Reception Sofa,9401,5,pcs,15000,10,18
+PO-3004,V003,24 inch Monitor,8528,20,pcs,9000,10,18
+PO-3004,V003,Monitor Arm,8473,20,pcs,1700,10,18
+PO-3004,V003,Docking Station,8471,20,pcs,4200,10,18
+PO-3004,V003,HDMI Cable 2m,8544,40,pcs,250,10,18
+PO-3004,V003,Power Cord,8544,40,pcs,180,10,18
+PO-3004,V003,USB Mouse,8471,20,pcs,500,10,18
+PO-3004,V003,Wired Keyboard,8471,20,pcs,850,10,18
+PO-3004,V003,Webcam 1080p,8525,20,pcs,2200,10,18
+PO-3004,V003,Headset with Mic,8518,20,pcs,1500,10,18
+PO-3004,V003,Laptop Stand,8473,20,pcs,1200,10,18
+PO-3005,V003,24 inch Monitor,8528,22,pcs,9000,10,18
+PO-3005,V003,Monitor Arm,8473,22,pcs,1700,10,18
+PO-3005,V003,Docking Station,8471,22,pcs,4200,10,18
+PO-3005,V003,HDMI Cable 2m,8544,44,pcs,250,10,18
+PO-3005,V003,Power Cord,8544,44,pcs,180,10,18
+PO-3005,V003,USB Mouse,8471,22,pcs,500,10,18
+PO-3005,V003,Wired Keyboard,8471,22,pcs,850,10,18
+PO-3005,V003,Webcam 1080p,8525,22,pcs,2200,10,18
+PO-3005,V003,Headset with Mic,8518,22,pcs,1500,10,18
+PO-3005,V003,Laptop Stand,8473,22,pcs,1200,10,18
+PO-3007,V001,Exercise Notebook 200 pg,4820,100,pcs,60,10,0
+PO-3007,V001,Pencil (box of 10),9609,40,box,50,10,0
+PO-3007,V001,Eraser (pack of 20),4016,20,pack,80,10,0
+PO-3007,V001,Toilet Soap Bar,3401,120,pcs,35,10,5
+PO-3007,V001,Biscuits Family Pack,1905,80,pack,90,10,5
+PO-3007,V001,Instant Coffee 200g,2101,15,jar,420,10,5
+PO-3007,V001,Ball Pen (box of 50),9608,20,box,300,10,18
+PO-3007,V001,Box File,4820,60,pcs,110,10,18
+PO-3007,V001,USB Keyboard,8471,25,pcs,650,10,18
+PO-3007,V001,USB Mouse,8471,25,pcs,400,10,18
+PO-3007,V001,Extension Board 4-way,8536,30,pcs,450,10,18
+PO-3007,V001,Copper Wire 90m Coil,8544,8,coil,1800,10,18
+PO-3007,V001,Aerated Soft Drink 750ml,2202,48,btl,40,10,40
+PO-3008,V001,Exercise Notebook 200 pg,4820,100,pcs,60,10,0
+PO-3008,V001,Pencil (box of 10),9609,40,box,50,10,0
+PO-3008,V001,Eraser (pack of 20),4016,20,pack,80,10,0
+PO-3008,V001,Toilet Soap Bar,3401,120,pcs,35,10,5
+PO-3008,V001,Biscuits Family Pack,1905,80,pack,90,10,5
+PO-3008,V001,Instant Coffee 200g,2101,15,jar,420,10,5
+PO-3008,V001,Ball Pen (box of 50),9608,20,box,300,10,18
+PO-3008,V001,Box File,4820,60,pcs,110,10,18
+PO-3008,V001,USB Keyboard,8471,25,pcs,650,10,18
+PO-3008,V001,USB Mouse,8471,25,pcs,400,10,18
+PO-3008,V001,Extension Board 4-way,8536,30,pcs,450,10,18
+PO-3008,V001,Copper Wire 90m Coil,8544,8,coil,1800,10,18
+PO-3008,V001,Aerated Soft Drink 750ml,2202,48,btl,40,10,40
+PO-3009,V001,Exercise Notebook 200 pg,4820,100,pcs,60,10,0
+PO-3009,V001,Pencil (box of 10),9609,40,box,50,10,0
+PO-3009,V001,Eraser (pack of 20),4016,20,pack,80,10,0
+PO-3009,V001,Toilet Soap Bar,3401,120,pcs,35,10,5
+PO-3009,V001,Biscuits Family Pack,1905,80,pack,90,10,5
+PO-3009,V001,Instant Coffee 200g,2101,15,jar,420,10,5
+PO-3009,V001,Ball Pen (box of 50),9608,20,box,300,10,18
+PO-3009,V001,Box File,4820,60,pcs,110,10,18
+PO-3009,V001,USB Keyboard,8471,25,pcs,650,10,18
+PO-3009,V001,USB Mouse,8471,25,pcs,400,10,18
+PO-3009,V001,Extension Board 4-way,8536,30,pcs,450,10,18
+PO-3009,V001,Copper Wire 90m Coil,8544,8,coil,1800,10,18
+PO-3009,V001,Aerated Soft Drink 750ml,2202,48,btl,40,10,40
