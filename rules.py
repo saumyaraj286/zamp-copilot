@@ -4,6 +4,14 @@ import re
 from pathlib import Path
 
 BUYER_STATE_CODE = "29"
+
+
+def inr(value):
+    """Indian digit grouping: 598731 -> ₹5,98,731.00"""
+    whole, dec = f"{abs(value):.2f}".split(".")
+    if len(whole) > 3:
+        whole = re.sub(r"(\d)(?=(\d\d)+$)", r"\1,", whole[:-3]) + "," + whole[-3:]
+    return f"{'-' if value < 0 else ''}₹{whole}.{dec}"
 TOLERANCE = 1.0  # rupees, for rounding
 
 
@@ -22,7 +30,6 @@ def _normalize_item(name):
 def _load_po_lines():
     candidates = [
         Path(__file__).with_name("data") / "purchase_orders.csv",
-        Path(r"D:\Downloads\invoice-test-set\invoice-test-set\data\purchase_orders.csv"),
     ]
     po_lines = {}
     for path in candidates:
@@ -113,9 +120,9 @@ def evaluate_invoice(invoice, history=None):
         check("Subtotal + tax = total", False, "One or more amounts could not be read")
     else:
         diff = round(total - (sub + tax + round_off), 2)
-        detail = f"Difference: ₹{diff:,.2f}"
+        detail = f"Difference: {inr(diff)}"
         if invoice.get("round_off") is not None:
-            detail += f" (incl. round-off ₹{round_off:,.2f})"
+            detail += f" (incl. round-off {inr(round_off)})"
         check("Subtotal + tax = total", abs(diff) <= TOLERANCE, detail)
 
     cgst, sgst, igst = (invoice.get(k) for k in ("cgst", "sgst", "igst"))
@@ -157,9 +164,9 @@ def evaluate_invoice(invoice, history=None):
             h.get("total") or 0 for h in approved if h.get("po_number") == po)
         running = billed + total
         overage = round(running - record["po_cap"], 2)
-        detail = f"₹{running:,.2f} billed against a cap of ₹{record['po_cap']:,.2f}"
+        detail = f"{inr(running)} billed against a cap of {inr(record['po_cap'])}"
         if overage > TOLERANCE:
-            detail += f" (exceeds cap by ₹{overage:,.2f})"
+            detail += f" (exceeds cap by {inr(overage)})"
         check("PO cap (split billing)", running <= record["po_cap"] + TOLERANCE,
               detail, "HOLD_FOR_REVIEW")
     else:
@@ -202,11 +209,12 @@ def evaluate_invoice(invoice, history=None):
                     else ""
                 )
                 item_issues.append(
-                    f"{exp['item']}: rate ₹{rate:,.2f} vs PO ₹{exp['unit_rate']:,.2f}{qty_note}"
+                    f"{exp['item']}: rate {inr(rate)} vs PO {inr(exp['unit_rate'])}{qty_note}"
                 )
             elif cum_qty > exp["quantity"] + 0.01:
                 item_issues.append(
-                    f"{exp['item']}: qty {cum_qty:g} vs PO {exp['quantity']:g}"
+                    f"{exp['item']}: {prior_qty.get(key, 0.0):g} already billed + {qty:g} on this invoice "
+                    f"= {cum_qty:g}, PO limit {exp['quantity']:g}"
                 )
             if abs(gst_rate - exp["gst_rate"]) > 0.01:
                 item_issues.append(
@@ -227,10 +235,39 @@ def evaluate_invoice(invoice, history=None):
         check(
             "Amount in words",
             abs(diff_words) <= TOLERANCE,
-            f"Matches ₹{total:,.2f}"
+            f"Matches {inr(total)}"
             if abs(diff_words) <= TOLERANCE
-            else f"Words state ₹{words_val:,.2f} vs numeric total ₹{total:,.2f}",
+            else f"Words state {inr(words_val)} vs numeric total {inr(total)}",
         )
+
+    # Recalculate the arithmetic instead of trusting the printed totals
+    if not po_expected or not line_items:
+        for rule in ("Line totals and discount", "GST amount"):
+            check(rule, False, "Cannot verify without a matching PO and extracted lines")
+    else:
+        total_issues, gst_issues = [], []
+
+        def differs(a, b):
+            return a is not None and b is not None and abs(a - b) > TOLERANCE
+
+        for li in line_items:
+            name, exp = li["description"], po_expected.get(_normalize_item(li["description"]))
+            if differs(li["qty"] * li["unit_rate"], li["gross"]):
+                total_issues.append(f"{name}: qty x rate does not equal {inr(li['gross'])}")
+            if exp and differs(li["gross"] * (1 - exp["discount_pct"] / 100), li["taxable"]):
+                total_issues.append(f"{name}: PO discount of {exp['discount_pct']:g}% not applied correctly")
+            if differs(li["taxable"] * li["gst_rate"] / 100, li["tax"]):
+                gst_issues.append(f"{name}: GST amount {inr(li['tax'])} is wrong")
+        for key, printed, label in (("gross", invoice.get("gross_total"), "gross total"),
+                                    ("taxable", sub, "taxable value")):
+            added = sum(li[key] for li in line_items)
+            if differs(added, printed):
+                total_issues.append(f"Lines add up to {inr(added)} but {label} says {inr(printed)}")
+        added_tax = sum(li["tax"] for li in line_items)
+        if differs(added_tax, tax):
+            gst_issues.append(f"Line GST adds up to {inr(added_tax)} but invoice says {inr(tax)}")
+        check("Line totals and discount", not total_issues, "; ".join(total_issues) or "Lines, discount and totals agree")
+        check("GST amount", not gst_issues, "; ".join(gst_issues) or "GST amounts recalculated and matching")
 
     if "ESCALATE_REJECT" in severities:
         verdict = "ESCALATE_REJECT"

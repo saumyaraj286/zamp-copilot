@@ -21,9 +21,9 @@ PDF/Image -> pymupdf/pdfplumber/OCR -> Rules Engine -> Audit Export
    - Parses Indian GST totals (`Gross total`, `Less discount`, `Taxable value`, `Add CGST/SGST/IGST`, signed `Round off`, `TOTAL (INR)`), structured line items, and Indian-numbered `Amount in words`.
 2. **Rules Engine (`rules.py`)**:
    - Buyer assumption: **Demo Office Pvt Ltd** in Karnataka (`29`, GSTIN `29FFFFF6666F1Z6`).
-   - Runs 9 deterministic checks per invoice: Approved vendor, PO match, `Subtotal + tax + round_off = total`, GST regime, Normalized duplicate detection (strips separators and leading zeros inside numeric segments), PO cap (split billing with exact overage), Extraction confidence, Line-item rate / cumulative qty / GST rate check against `data/purchase_orders.csv`, and Amount in words vs numeric total.
+   - Runs 11 deterministic checks per invoice (including recalculated line totals, PO discount and GST amounts): Approved vendor, PO match, `Subtotal + tax + round_off = total`, GST regime, Normalized duplicate detection (strips separators and leading zeros inside numeric segments), PO cap (split billing with exact overage), Extraction confidence, Line-item rate / cumulative qty / GST rate check against `data/purchase_orders.csv`, and Amount in words vs numeric total.
 3. **Dashboard & Audit Export (`app.py`)**:
-   - Wide-screen horizontal dashboard with always-visible top KPI cards (`Total Processed`, `Approved`, `Hold for Review`, `Rejected`, `Total Value (₹)`).
+   - Wide-screen horizontal dashboard with always-visible top KPI cards (`Total Processed`, `Approved`, `Hold for Review`, `Rejected`, `Approved Value (₹)`).
    - Three tabs: **Process Invoice** (2-column layout with persistent 7-stage `st.status` live run view and results panel), **History & Export** (JSON/CSV export), and **Reference Data & Rules** (approved vendors, PO caps, and loaded PO line items).
    - Auto-drafts a copyable vendor follow-up email whenever an invoice is `HOLD_FOR_REVIEW` or `ESCALATE_REJECT`.
 
