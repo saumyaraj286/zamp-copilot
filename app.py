@@ -2,6 +2,7 @@ import csv
 import hashlib
 import io
 import json
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -40,7 +41,7 @@ def save_history(items):
 
 
 def to_csv(records):
-    flat = [{k: (" | ".join(v) if k == "audit_notes" else v)
+    flat = [{k: (" | ".join(v) if k in ("audit_notes", "extraction_errors") and isinstance(v, list) else v)
              for k, v in r.items() if k not in ("rule_rows", "raw_snippet")} for r in records]
     buf = io.StringIO()
     if flat:
@@ -62,6 +63,27 @@ def money(value):
     return "Not found" if value is None else f"₹{value:,.2f}"
 
 
+def draft_followup_email(record):
+    """Build a concise follow-up email for held or rejected invoices."""
+    vendor = record.get("vendor_name") or "Vendor Team"
+    invoice_no = record.get("invoice_no") or "Not found"
+    po_number = record.get("po_number") or "Not found"
+    status_label = "on hold for review" if record.get("verdict") == "HOLD_FOR_REVIEW" else "unable to be approved"
+    failed = [r for r in record.get("rule_rows", []) if r.get("status") == "FAIL"]
+    issues = "\n".join(f"- {r['rule']}: {r['detail']}" for r in failed) or "- Manual verification required."
+    return (
+        f"Subject: Action Required — Invoice {invoice_no} (PO: {po_number})\n\n"
+        f"Dear {vendor},\n\n"
+        f"Thank you for submitting invoice {invoice_no} (PO: {po_number}, Total: {money(record.get('total'))}). "
+        f"Our automated review has placed this invoice {status_label} due to the following issue(s):\n\n"
+        f"{issues}\n\n"
+        f"Please review and share a corrected invoice or supporting clarification so we can proceed with processing.\n\n"
+        f"Best regards,\n"
+        f"Accounts Payable\n"
+        f"Demo Office Pvt Ltd"
+    )
+
+
 st.title("Zamp PS-1 · Invoice Copilot")
 st.caption("Upload an invoice to check it against approved vendors, POs and GST rules.")
 
@@ -77,19 +99,50 @@ if upload:
     digest = hashlib.sha256(data).hexdigest()
     # Process each file once, so Streamlit reruns don't create false duplicates.
     if digest not in st.session_state.results:
-        with st.status("Processing invoice", expanded=True) as status:
-            st.write("1. File received")
+        with st.status("Processing invoice...", expanded=True) as status:
+            st.write("1. Extracting PDF / Image text...")
             invoice = extract_invoice(data, upload.name)
-            st.write(f"2. Text extraction: {invoice['extraction_status']}")
+            method = invoice.get("extraction_method") or "none"
+            st.write(f"   ↳ Extracted via `{method}` (status: {invoice['extraction_status']})")
+            time.sleep(0.25)
+
+            st.write(f"2. Schema & Field Validation — confidence {invoice['confidence_pct']}%")
+            time.sleep(0.25)
+
             decision = evaluate_invoice(invoice, history)
-            st.write(f"3. Ran {len(decision['rule_rows'])} checks")
-            st.write(f"4. Verdict: {decision['verdict']}")
+            by_rule = {r["rule"]: r for r in decision["rule_rows"]}
+
+            st.write(f"3. Approved Vendor & GSTIN Check — {by_rule['Approved vendor']['status']}")
+            time.sleep(0.25)
+
+            st.write(
+                f"4. PO Match & GST Regime Check — "
+                f"PO: {by_rule['PO match']['status']}, GST: {by_rule['GST regime']['status']}"
+            )
+            time.sleep(0.25)
+
+            st.write(
+                f"5. Totals, Discount & Round-off Math Verification — "
+                f"{by_rule['Subtotal + tax = total']['status']}"
+            )
+            time.sleep(0.25)
+
+            st.write(
+                f"6. Duplicate & Split-PO Cap Check — "
+                f"Duplicate: {by_rule['Duplicate invoice']['status']}, "
+                f"PO cap: {by_rule['PO cap (split billing)']['status']}"
+            )
+            time.sleep(0.25)
+
+            st.write(
+                f"7. Final Decision & Audit Notes Generation — "
+                f"Verdict: **{decision['verdict']}** ({len(decision['audit_notes'])} note(s))"
+            )
             record = {"processed_at": datetime.now().isoformat(timespec="seconds"),
                       "filename": upload.name, **invoice, **decision}
             history.append(record)
             save_history(history)
-            st.write("5. Recorded in history")
-            status.update(label="Processing finished", state="complete")
+            status.update(label="Processing complete", state="complete")
         st.session_state.results[digest] = record
 
     record = st.session_state.results[digest]
@@ -106,19 +159,40 @@ if upload:
     st.write(f"**{record['vendor_name'] or 'Unknown vendor'}**, invoice "
              f"{record['invoice_no'] or 'not found'}, PO {record['po_number'] or 'not found'}, "
              f"GSTIN {record['gstin'] or 'not found'}")
+    breakdown = [
+        f"{label}: {money(record.get(key))}"
+        for label, key in (
+            ("Gross", "gross_total"),
+            ("Discount", "discount"),
+            ("Taxable", "subtotal"),
+            ("CGST", "cgst"),
+            ("SGST", "sgst"),
+            ("IGST", "igst"),
+            ("Round off", "round_off"),
+        )
+        if record.get(key) is not None
+    ]
+    if breakdown:
+        st.caption(" · ".join(breakdown))
 
     st.subheader("Rule checks")
     st.table(record["rule_rows"])
+    if record["verdict"] in ("HOLD_FOR_REVIEW", "ESCALATE_REJECT", "REJECTED"):
+        st.subheader("Vendor follow-up email draft")
+        st.code(draft_followup_email(record), language="text")
     st.subheader("Audit notes")
     for note in record["audit_notes"]:
         st.markdown(f"- {note}")
     with st.expander("Extracted text"):
+        ext_errors = record.get("extraction_errors") or []
+        if ext_errors:
+            st.warning("Extraction errors:\n" + "\n".join(f"- {e}" for e in ext_errors))
         st.text(record["raw_snippet"] or "No text extracted.")
     downloads([record], record, "invoice_result")
 
 with st.expander("Assumptions"):
     st.markdown(
-        "- Buyer is in Maharashtra (27). Vendor state comes from the first GSTIN on the invoice.\n"
+        "- Buyer is Demo Office Pvt Ltd in Karnataka (29, GSTIN 29FFFFF6666F1Z6). Vendor state comes from the first GSTIN on the invoice.\n"
         "- Amounts are in INR, with ₹1 rounding tolerance.\n"
         "- A duplicate means the same GSTIN and invoice number was already approved or billed.\n"
         "- PO caps include prior billing and earlier approvals.\n"
@@ -126,6 +200,19 @@ with st.expander("Assumptions"):
         "- The reference data below is made up for demonstration."
     )
     st.dataframe(REFERENCE)
+
+total_processed = len(history)
+approved_count = sum(h.get("verdict") in ("AUTO_APPROVE", "APPROVED") for h in history)
+hold_count = sum(h.get("verdict") == "HOLD_FOR_REVIEW" for h in history)
+rejected_count = sum(h.get("verdict") in ("ESCALATE_REJECT", "REJECTED") for h in history)
+total_value = sum((h.get("total") or 0) for h in history)
+
+kpi_cols = st.columns(5)
+kpi_cols[0].metric("Total Processed", total_processed)
+kpi_cols[1].metric("Approved", approved_count)
+kpi_cols[2].metric("Hold for Review", hold_count)
+kpi_cols[3].metric("Rejected", rejected_count)
+kpi_cols[4].metric("Total Value (₹)", f"₹{total_value:,.2f}")
 
 st.subheader("History")
 if history:
