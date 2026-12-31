@@ -12,7 +12,10 @@ from rules import PO_LINES, REFERENCE, evaluate_invoice, inr
 
 HISTORY = Path(__file__).with_name("history.json")
 
-st.set_page_config(page_title="Invoice Copilot", layout="centered")
+st.set_page_config(page_title="Invoice Copilot", layout="wide")
+
+st.markdown("<style>.block-container{max-width:1100px}</style>", unsafe_allow_html=True)
+
 
 def load_history():
     try:
@@ -106,6 +109,18 @@ def draft_followup_email(record):
             f"Dear {vendor},\n\n{body}\n\nRegards,\nAccounts Payable\nDemo Office Pvt Ltd")
 
 
+@st.dialog("Check this file?")
+def confirm_upload(name, digest):
+    st.write(f"You selected **{name}**. It will be checked and saved to the audit log.")
+    yes, no = st.columns(2)
+    if yes.button("Yes, check it", type="primary"):
+        st.session_state.confirmed = digest
+        st.rerun()
+    if no.button("No, remove it"):
+        st.session_state.upload_key += 1
+        st.rerun()
+
+
 def build_pipeline_steps(invoice, decision):
     by_rule = {r["rule"]: r for r in decision["rule_rows"]}
     method = invoice.get("extraction_method") or "none"
@@ -139,19 +154,23 @@ def render_rule_table(rule_rows):
             st.text(long_detail.replace("; ", "\n"))
 
 
-st.title("Invoice Copilot")
-st.markdown("#### Know whether a vendor invoice is safe to pay, before you pay it.")
-
-for col, (head, text) in zip(st.columns(3), [
-        ("1. Upload", "Add a PDF or photo of the vendor invoice."),
-        ("2. Check", "We compare it with the PO, GST and past bills."),
-        ("3. Decide", "See what passed, what failed and what to do next.")]):
-    with col.container(border=True):
-        st.markdown(f"**{head}**")
-        st.write(text)
-with st.expander("How verdicts work"):
-    st.markdown("- **Approved:** all checks passed.\n- **Hold:** someone needs to review it.\n"
-                "- **Rejected:** unapproved vendor, duplicate, or another vendor's PO.")
+pages = [st.Page(lambda: None, title=title, url_path=path, default=path == "review")
+         for title, path in [("Review invoice", "review"), ("Audit log", "log"), ("POs and rules", "rules")]]
+nav = st.navigation(pages, position="top")
+nav.run()
+head, guide, helpbox = st.columns([6, 1.5, 1], vertical_alignment="bottom")
+head.title(":blue[Invoice Copilot]" if nav.title == "Review invoice" else f":blue[{nav.title}]")
+with guide.popover("📘 Guidelines"):
+    st.markdown("**:blue[1. Upload]** a PDF or photo of the invoice, then confirm.\n\n"
+                "**:orange[2. Check]** runs against the PO, GST details and past bills.\n\n"
+                "**:green[3. Decide]** using the verdict, failed checks and next step.\n\n"
+                "Use demo invoices only.")
+with helpbox.popover("❓ Help"):
+    st.markdown("- :green[**Approved:**] all checks passed.\n"
+                "- :orange[**Hold:**] someone needs to review it.\n"
+                "- :red[**Rejected:**] unapproved vendor, duplicate, or another vendor's PO.\n\n"
+                "**Photo not read?** Upload the PDF instead.\n\n"
+                "**Duplicate during testing?** Clear history in Audit log.")
 
 st.session_state.setdefault("results", {})
 st.session_state.setdefault("upload_key", 0)
@@ -164,18 +183,14 @@ hold_count = sum(h.get("verdict") == "HOLD_FOR_REVIEW" for h in history)
 rejected_count = sum(h.get("verdict") in ("ESCALATE_REJECT", "REJECTED") for h in history)
 total_value = sum((h.get("total") or 0) for h in history if h.get("verdict") in ("AUTO_APPROVE", "APPROVED"))
 
-tab_process, tab_history, tab_ref = st.tabs([
-    "Review Invoice",
-    "Audit Log",
-    "POs & Rules",
-])
-
-with tab_process:
-    left_col, right_col = st.container(), st.container()
+if nav.title == "Review invoice":
+    st.markdown("#### :green[Know whether a vendor invoice is safe to pay, before you pay it.]")
+    left_col, log_col = st.columns(2, gap="large")
+    right_col = st.container()
     record = None
 
     with left_col:
-        st.subheader("Upload document")
+        st.subheader(":blue[Upload document]", divider="blue")
         upload = st.file_uploader(
             "PDF, PNG, or JPG invoice",
             type=["pdf", "png", "jpg", "jpeg"],
@@ -190,9 +205,14 @@ with tab_process:
         if source:
             name, data = source
             digest = hashlib.sha256(data).hexdigest()
-            if digest not in st.session_state.results:
-                st.subheader("Run log")
-                with st.status("Running checks...", expanded=True) as status:
+            new_file = digest not in st.session_state.results
+            if new_file and st.session_state.get("confirmed") != digest:
+                confirm_upload(name, digest)
+                st.button("Check this file")
+            elif new_file:
+                st.session_state.pop("confirmed", None)
+                log_col.subheader(":orange[Run log]", divider="orange")
+                with log_col.status("Running checks...", expanded=True) as status:
                     invoice = extract_invoice(data, name)
                     decision = evaluate_invoice(invoice, history)
                     steps = build_pipeline_steps(invoice, decision)
@@ -212,8 +232,8 @@ with tab_process:
                 st.rerun()
             else:
                 record = st.session_state.results[digest]
-                st.subheader("Run log")
-                with st.status("Run complete", state="complete", expanded=True):
+                log_col.subheader(":orange[Run log]", divider="orange")
+                with log_col.status("Run complete", state="complete", expanded=True):
                     for step_text in record.get("pipeline_steps", []):
                         st.write(step_text)
 
@@ -233,11 +253,11 @@ with tab_process:
             a, b = st.columns(2)
             a.metric("Invoice total", money(record["total"]))
             b.metric("Tax", money(record["tax_amount"]))
-            st.subheader("Rule checks")
+            st.subheader(":violet[Rule checks]", divider="violet")
             render_rule_table(record["rule_rows"])
 
             if record["verdict"] in ("HOLD_FOR_REVIEW", "ESCALATE_REJECT", "REJECTED"):
-                st.subheader("Email to vendor")
+                st.subheader(":red[Email to vendor]", divider="red")
                 email = draft_followup_email(record)
                 if email:
                     st.text_area("Vendor email", email, height=300, label_visibility="collapsed",
@@ -259,13 +279,13 @@ with tab_process:
         else:
             st.info("Upload a vendor invoice on the left to extract fields, reconcile against PO line items, and record the decision in the audit log.")
 
-with tab_history:
+if nav.title == "Audit log":
     for col, (label, value) in zip(st.columns(4), [
             ("Processed", total_processed), ("Approved", approved_count),
             ("On hold", hold_count), ("Rejected", rejected_count)]):
         col.metric(label, value)
     st.metric("Approved value", inr(total_value))
-    st.subheader("Processed invoices")
+    st.subheader(":green[Processed invoices]", divider="green")
     if history:
         st.dataframe(
             [
@@ -291,8 +311,8 @@ with tab_history:
     else:
         st.info("No invoices recorded yet. Process an invoice under Review Invoice.")
 
-with tab_ref:
-    st.subheader("Policy and assumptions")
+if nav.title == "POs and rules":
+    st.subheader(":violet[Policy and assumptions]", divider="violet")
     st.markdown(
         "- Buyer: Demo Office Pvt Ltd, Karnataka (`29`, GSTIN `29FFFFF6666F1Z6`). Vendor state is read from the first GSTIN on the invoice.\n"
         "- Currency: INR with `₹1.00` rounding tolerance.\n"
@@ -302,7 +322,7 @@ with tab_ref:
         "- Amount in words is parsed using Indian numbering (`lakh`, `crore`, `thousand`, `hundred`) and compared against the numeric total.\n"
         "- Confidence reflects the share of key header fields extracted (scaled by `0.9` for OCR), not accuracy."
     )
-    st.subheader("Approved vendors and po caps")
+    st.subheader(":green[Approved vendors and PO caps]", divider="green")
     refs = []
     for r in REFERENCE:
         used = r["already_billed"] + sum(

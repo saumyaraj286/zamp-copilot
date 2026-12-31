@@ -23,11 +23,15 @@ PDF/Image -> pymupdf/pdfplumber/OCR -> Rules Engine -> Audit Export
    - Buyer assumption: **Demo Office Pvt Ltd** in Karnataka (`29`, GSTIN `29FFFFF6666F1Z6`).
    - Runs 11 deterministic checks per invoice (including recalculated line totals, PO discount and GST amounts): Approved vendor, PO match, `Subtotal + tax + round_off = total`, GST regime, Normalized duplicate detection (strips separators and leading zeros inside numeric segments), PO cap (split billing with exact overage), Extraction confidence, Line-item rate / cumulative qty / GST rate check against `data/purchase_orders.csv`, and Amount in words vs numeric total.
 3. **Dashboard & Audit Export (`app.py`)**:
-   - Wide-screen horizontal dashboard with always-visible top KPI cards (`Total Processed`, `Approved`, `Hold for Review`, `Rejected`, `Approved Value (₹)`).
-   - Three tabs: **Process Invoice** (2-column layout with persistent 7-stage `st.status` live run view and results panel), **History & Export** (JSON/CSV export), and **Reference Data & Rules** (approved vendors, PO caps, and loaded PO line items).
-   - Auto-drafts a copyable vendor follow-up email whenever an invoice is `HOLD_FOR_REVIEW` or `ESCALATE_REJECT`.
+   - Three pages (Review invoice, Audit log, POs and rules) with Guidelines and Help buttons.
+   - Upload with a confirmation pop-up, run log beside it, verdict and next step below.
+   - Summary counts and Approved Value are on the Audit log page.
+   - Drafts a vendor email for vendor-facing failures; internal issues are kept out.
+   - Demo only: no login, and history is shared by everyone using the app.
 
 ## 10-PDF Evaluation Matrix
+
+> Recorded with the earlier 9-check version. Two checks (line totals and discount, GST amount) were added later; re-run to confirm.
 
 Evaluated sequentially (`01` → `10`) with accumulating session history against the test set in `data/purchase_orders.csv`:
 
