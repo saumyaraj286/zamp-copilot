@@ -14,7 +14,7 @@ HISTORY = Path(__file__).with_name("history.json")
 
 st.set_page_config(page_title="Invoice Copilot", layout="wide")
 
-st.markdown("<style>.block-container{max-width:1100px}</style>", unsafe_allow_html=True)
+st.markdown("<style>.block-container{max-width:1100px;padding-top:2.5rem}.st-key-topnav button{min-height:3.2rem}.st-key-topnav button p{font-size:1.1rem;font-weight:600}</style>", unsafe_allow_html=True)
 
 
 def load_history():
@@ -156,7 +156,7 @@ def render_rule_table(rule_rows):
 
 pages = [st.Page(lambda: None, title=title, url_path=path, default=path == "review")
          for title, path in [("Review invoice", "review"), ("Audit log", "log"), ("POs and rules", "rules")]]
-nav = st.navigation(pages, position="top")
+nav = st.navigation(pages, position="hidden")
 nav.run()
 head, guide, helpbox = st.columns([6, 1.5, 1], vertical_alignment="bottom")
 head.title(":blue[Invoice Copilot]" if nav.title == "Review invoice" else f":blue[{nav.title}]")
@@ -171,6 +171,12 @@ with helpbox.popover("❓ Help"):
                 "- :red[**Rejected:**] unapproved vendor, duplicate, or another vendor's PO.\n\n"
                 "**Photo not read?** Upload the PDF instead.\n\n"
                 "**Duplicate during testing?** Clear history in Audit log.")
+
+with st.container(key="topnav"):
+    for col, page in zip(st.columns(len(pages)), pages):
+        if col.button(page.title, key=f"nav-{page.title}", width="stretch",
+                      type="primary" if nav.title == page.title else "secondary"):
+            st.switch_page(page)
 
 st.session_state.setdefault("results", {})
 st.session_state.setdefault("upload_key", 0)
@@ -299,7 +305,7 @@ if nav.title == "Audit log":
                 }
                 for h in history
             ],
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
         downloads(history, history, "history")
@@ -331,7 +337,7 @@ if nav.title == "POs and rules":
         refs.append({"PO": r["po_number"], "Vendor": r["vendor_name"], "GSTIN": r["gstin"],
                      "PO limit": inr(r["po_cap"]), "Already billed": inr(used),
                      "Remaining": inr(r["po_cap"] - used)})
-    st.dataframe(refs, use_container_width=True, hide_index=True)
+    st.dataframe(refs, width="stretch", hide_index=True)
     with st.expander(f"PO line items ({sum(len(v) for v in PO_LINES.values())} rows)"):
         rows = [
             {"PO": po, "Item": vals["item"], "Qty": vals["quantity"], "Rate": inr(vals["unit_rate"]),
@@ -339,7 +345,7 @@ if nav.title == "POs and rules":
             for po, items in sorted(PO_LINES.items())
             for vals in items.values()
         ]
-        st.dataframe(rows, use_container_width=True, hide_index=True)
+        st.dataframe(rows, width="stretch", hide_index=True)
 
 st.divider()
 st.caption("Demo project with sample data. Do not upload real invoices.")
